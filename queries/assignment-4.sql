@@ -106,46 +106,232 @@ ORDER BY [Invoice], [Paid At (UTC)] DESC
 
 
 -- Task 07
-
-
+SELECT	
+	C.[Title] AS [Course],
+	CONCAT(C.[Code], '-', S.[SectionCode]) AS [Section],
+	T.[Name] AS [Term],
+	S.[Capacity] AS [Seats],
+	DATEDIFF(DAY, T.[StartDate], T.[EndDate]) AS [Term Length (days)]
+FROM [academic].[Courses] AS C
+INNER JOIN [delivery].[Sections] AS S
+ON C.Id = S.CourseId
+INNER JOIN [delivery].[AcademicTerms] AS T
+ON T.Id = S.TermId
+ORDER BY T.[StartDate] DESC, [Section]
 
 
 
 -- Task 08
+-- USER -> STUDENT -> ENROLLEMENT -> SECTION
 
-
+SELECT 
+	SP.[StudentNumber] AS [Student No],
+	U.[FirstName] + ' ' + U.[LastName] AS [Full Name],
+	S.[SectionCode] AS [Section],
+	E.[EnrolledAtUtc] AS [Enrolled At (UTC)],
+	E.[FinalScore] AS [Final Score],
+	ISNULL([FinalGrade], 'Pending') AS [Grade]
+FROM [identity].[Users] AS U
+INNER JOIN [identity].[StudentProfiles] AS SP
+ON U.Id = SP.UserId
+INNER JOIN [delivery].[Enrollments] AS E
+ON E.StudentId = SP.Id
+INNER JOIN [delivery].[Sections] AS S
+ON S.Id = E.SectionId
+ORDER BY [Final Score] DESC, [Student No]
 
 
 
 -- Task 09
-
-
+-- COURSE -> MODULES -> LESSONS
+SELECT
+	C.Title AS [Course],
+	CM.Title AS [Module],
+	L.Title AS [Lesson],
+	ISNULL(L.EstimatedMinutes, 0) AS [Minutes],
+	CASE 
+		WHEN CM.Title IS NULL THEN 'Module Missing'
+		WHEN L.Title IS NULL THEN 'Lesson Missing'
+		WHEN L.IsPublished = 0 THEN 'Draft'
+		ELSE 'Ready'
+	END AS [Status]
+FROM [academic].[Courses] AS C
+LEFT JOIN [content].[CourseModules] AS CM
+ON C.Id = CM.CourseId
+LEFT JOIN [content].[Lessons] AS L
+ON L.ModuleId = CM.Id
+ORDER BY Course, Module, Lesson
 
 
 
 -- Task 10
+-- USER -> INSTRUCTOR -> SectionInstructors -> Section -> Course
+
+SELECT
+	FORMAT(GETUTCDATE(), 'dd MMM yyyy') AS [Today], 
+	IP.[EmployeeNumber] AS [Employee No],
+	U.FirstName + ' ' + U.LastName [Instructor],
+	IP.AcademicTitle AS [Title],
+	C.Title AS [Course],
+	S.SectionCode AS [Section],
+	DATEDIFF(MONTH, [HireDate], GETDATE()) AS [Months of Service],
+	CASE
+		WHEN SI.IsPrimary = 1 THEN 'Lead Instructor'
+		ELSE 'Supporting Instructor'
+	END AS [Responsibility]
+FROM [identity].[Users] AS U
+INNER JOIN [identity].[InstructorProfiles] AS IP 
+ON U.Id = IP.UserId
+INNER JOIN [delivery].[SectionInstructors] AS SI
+ON SI.InstructorId = IP.Id
+INNER JOIN [delivery].[Sections] AS S
+ON S.Id = SI.SectionId
+INNER JOIN [academic].[Courses] AS C
+ON S.CourseId = C.Id
+ORDER BY IP.[HireDate], [Instructor]
+
+
+-- Task 11
+-- USER -> STUDENT -> ENROLLEMENT -> SECTION -> COURSE
+
+SELECT 
+	SP.[StudentNumber] AS [Student No],
+	U.[FirstName] + ' ' + U.[LastName] AS [Full Name],
+	C.[Code] AS [Code],
+	C.[Title] AS [Course],
+	S.[SectionCode] AS [Section],
+	C.[PassingScore] AS [Pass Mark],
+	E.[FinalScore] AS [Score],
+	E.[FinalScore] - C.[PassingScore] AS [Difference] ,
+	CASE
+		WHEN E.[FinalScore] >= C.[PassingScore] THEN 'Passed'
+		WHEN E.[FinalScore] IS NULL THEN 'Pending'
+		ELSE 'Failed'
+	END AS [Result]
+FROM [identity].[Users] AS U
+INNER JOIN [identity].[StudentProfiles] AS SP
+ON U.Id = SP.UserId
+INNER JOIN [delivery].[Enrollments] AS E
+ON E.StudentId = SP.Id
+INNER JOIN [delivery].[Sections] AS S
+ON S.Id = E.SectionId
+INNER JOIN [academic].[Courses] AS C
+ON S.CourseId = C.Id
+ORDER BY [Course], [Score] DESC
 
 
 
+-- Task 12
+-- COURSE -> SECTION -> ENROLLEMENT -> ENROLLEMENT STATUS (CountsTowardCapacity = 1)
+
+-- BASED ON THE RESULTS I THINK THERE IS SOMETHING WRONG IN THE DATA
+SELECT 
+	C.[Title] AS [Course],
+	S.[SectionCode] AS [Section],
+	S.[Capacity] AS [Capacity],
+	COUNT(E.[Id]) AS [Seats Taken],
+	CAST(COUNT(E.[Id]) * 100.0 / NULLIF(S.[Capacity], 0) AS DECIMAL(18, 2)) AS [Occupancy %]
+FROM [delivery].[Sections] AS S
+INNER JOIN [academic].[Courses] AS C
+ON S.CourseId = C.Id
+INNER JOIN [delivery].[Enrollments] AS E
+ON S.Id = E.SectionId
+INNER JOIN [ref].[EnrollmentStatuses] AS ES
+ON E.EnrollmentStatusId = ES.Id
+WHERE C.IsActive = 1 AND ES.CountsTowardCapacity = 1
+GROUP BY C.[Title], S.[SectionCode], S.[Capacity]
+HAVING COUNT(E.Id) >= 20;
+
+-- I TESTED HERE THE NO. OF STUDENTS IN EACH SECTION OF EACEH COURSE
+SELECT
+	C.Code,
+	S.SectionCode,
+	COUNT(E.Id) AS [STUDENT COUNT]
+FROM [delivery].[Sections] AS S
+INNER JOIN [academic].[Courses] AS C
+ON S.CourseId = C.Id
+INNER JOIN [delivery].[Enrollments] AS E
+ON S.Id = E.SectionId
+INNER JOIN [ref].[EnrollmentStatuses] AS ES
+ON E.EnrollmentStatusId = ES.Id
+WHERE C.IsActive = 1 AND ES.CountsTowardCapacity = 1
+GROUP BY C.Code, SectionCode
+ORDER BY C.Code
 
 
--- Task 0
+
+-- Task 13
+-- COURSE -> SECTION -> ENROLLEMENT
+
+-- INITIAL SOLUTION (BUT ITS WRONG BECASE COUNT(E.Id) WILL COUNT THE FINALT SCORE EVEN IS IT NULL 
+WITH PassedStudents AS
+(
+    SELECT
+        C.[Code] AS Code,
+        COUNT(*) AS PassedCount
+    FROM delivery.Sections AS S
+    INNER JOIN [academic].[Courses] AS C
+        ON S.CourseId = C.Id
+    INNER JOIN [delivery].[Enrollments] AS E
+        ON S.Id = E.SectionId
+    WHERE E.FinalScore >= C.PassingScore AND E.FinalScore IS NOT NULL
+    GROUP BY C.[Code]
+)
+SELECT
+	C.Code AS [Code],
+	C.Title AS [Course],
+	COUNT(E.Id) AS [Graded],
+	MAX(E.FinalScore) AS [Highest],
+	MIN(E.FinalScore) AS [Lowest],
+	AVG(E.FinalScore) AS [Average],
+	PS.PassedCount AS [Passed],
+	COUNT(E.Id) - PS.PassedCount AS [Failed]
+FROM [delivery].[Sections] AS S
+INNER JOIN [academic].[Courses] AS C
+ON S.CourseId = C.Id
+INNER JOIN [delivery].[Enrollments] AS E
+ON S.Id = E.SectionId
+INNER JOIN PassedStudents AS PS
+ON PS.Code = C.Code
+WHERE C.IsActive = 1 
+GROUP BY C.Code, C.Title, PS.PassedCount
+HAVING COUNT(E.Id) > 10
+ORDER BY [Average] DESC, [Code];
 
 
+-- OTHER SOLUTION
+WITH CourseStats AS 
+(
+	SELECT
+        C.[Code] AS Code,
+        COUNT(E.FinalScore) AS [Graded],
+		MAX(E.FinalScore) AS Highest,
+        MIN(E.FinalScore) AS Lowest,
+        AVG(E.FinalScore) AS Average,
+		SUM(CASE WHEN E.FinalScore >= C.PassingScore THEN 1 ELSE 0 END) AS [Passed]
+    FROM delivery.Sections AS S
+    INNER JOIN [academic].[Courses] AS C
+        ON S.CourseId = C.Id
+    INNER JOIN [delivery].[Enrollments] AS E
+        ON S.Id = E.SectionId
+	WHERE E.FinalScore IS NOT NULL AND C.IsActive = 1
+    GROUP BY C.[Code]
+)
 
-
-
--- Task 0
-
-
-
-
-
--- Task 0
-
-
-
-
+SELECT
+	C.Code,
+	C.Title AS [Course],
+	CS.Graded,
+	CS.Highest,
+	CS.Lowest,
+	CS.Average,
+	CS.Passed,
+	CS.Graded - CS.Passed AS [Failed]
+FROM [academic].[Courses] AS C
+INNER JOIN CourseStats AS CS
+ON C.Code = CS.Code
+WHERE CS.Graded >= 10 AND CS.Average >= 85 
+ORDER BY CS.Average DESC, C.Code;
 
 -- Task 0
 
