@@ -333,58 +333,147 @@ ON C.Code = CS.Code
 WHERE CS.Graded >= 10 AND CS.Average >= 85 
 ORDER BY CS.Average DESC, C.Code;
 
--- Task 0
+-- Task 14
+-- COURSE -> SECTION - ENROLLEMENT
+
+SELECT
+	YEAR(E.[EnrolledAtUtc]) AS [Year],
+	MONTH(E.[EnrolledAtUtc]) AS [Month#],
+	DATENAME(MONTH, E.[EnrolledAtUtc]) AS [Month],
+	COUNT(E.[Id]) AS [Enrollments],
+	COUNT(DISTINCT E.[StudentId]) AS [Students],
+	COUNT(DISTINCT C.[Id]) AS [Courses]
+FROM [academic].[Courses] AS C
+INNER JOIN [delivery].[Sections] AS S
+ON C.Id = S.CourseId
+INNER JOIN [delivery].[Enrollments] AS E
+ON S.Id = E.SectionId
+WHERE E.[EnrolledAtUtc] >= DATEFROMPARTS(YEAR(GETUTCDATE()), 1, 1) 
+	AND E.[EnrolledAtUtc] < DATEFROMPARTS(YEAR(GETUTCDATE()) + 1, 1, 1)
+GROUP BY YEAR(E.[EnrolledAtUtc]), MONTH(E.[EnrolledAtUtc]), DATENAME(MONTH, E.[EnrolledAtUtc])
+HAVING COUNT(E.[Id]) > 20
+ORDER BY [Year], [Month#]
 
 
 
-
-
--- Task 0
-
-
-
-
-
--- Task 0
-
-
-
-
-
--- Task 0
+-- Task 15
+SELECT 
+	[Code],
+	[Title],
+	[Price]
+FROM [academic].[Courses]
+WHERE [IsActive] = 1 AND [Price] > (
+	SELECT  
+		SUM([Price]) / COUNT([Id])
+	FROM [academic].[Courses] 
+	WHERE [IsActive] = 1
+)
 
 
 
+-- Task 16
+SELECT
+	[Code],
+	[Title] AS [Course],
+	[CreditHours] AS [Credit Hours],
+	[Price] 
+FROM [academic].[Courses]
+WHERE [IsActive] = 1 AND [CreditHours] IN(
+	SELECT TOP 2 [CreditHours]
+	FROM [academic].[Courses]
+	WHERE [IsActive] = 1
+	GROUP BY [CreditHours]
+	ORDER BY [CreditHours] DESC
+)
+ORDER BY [CreditHours] DESC
 
 
--- Task 0
+-- Task 17
+SELECT
+	[Code],
+	[Title] AS [Course],
+	[CreditHours] AS [Credit Hours],
+	[Price] 
+FROM [academic].[Courses]
+WHERE [IsActive] = 1 AND [Price] = (
+	SELECT
+		MAX([Price]) 
+	FROM [academic].[Courses]
+	WHERE [IsActive] = 1 AND [Price] < (
+		SELECT MAX([Price])
+		FROM [academic].[Courses]
+		WHERE [IsActive] = 1
+		)
+)
 
 
 
+-- Task 18
+SELECT
+	D.Id,
+	D.[Name],
+	C.[Code],
+	C.[Title],
+	C.[Price]
+FROM [academic].[Courses] AS C
+INNER JOIN [academic].[Departments] AS D
+ON D.Id = C.DepartmentId 
+WHERE C.Price IN (
+	SELECT MAX(C2.[Price])
+	FROM [academic].[Courses] AS C2
+	INNER JOIN [academic].[Departments] AS D2
+	ON D2.Id = C2.DepartmentId AND D2.Id = D.Id
+	WHERE C2.[IsActive] = 1 
+) AND C.[IsActive] = 1 
+ORDER BY D.Id, C.[Price]
+
+-- WHEN I REVIEWD MY SOLU WITH GPT IT SUGGEST TO USE C2.DepartmentId
+-- INSTEAD OF INNER JOIN AT INNER QUERY, I INTINTIALLY FOCUS ON THE BEST SOLUTION.
+
+SELECT
+	D.Id,
+	D.[Name],
+	C.[Code],
+	C.[Title],
+	C.[Price]
+FROM [academic].[Courses] AS C
+INNER JOIN [academic].[Departments] AS D
+ON D.Id = C.DepartmentId 
+WHERE C.Price IN (
+	SELECT MAX(C2.[Price])
+	FROM [academic].[Courses] AS C2
+	WHERE C2.[IsActive] = 1 AND C2.DepartmentId = D.Id
+) AND C.[IsActive] = 1 
+ORDER BY D.Id, C.[Price]
 
 
--- Task 0
+-- JUST TO TEST THE PREVIOUS QUERY
+SELECT
+	D.Id,
+	MAX(C.[Price])
+FROM [academic].[Courses] AS C
+INNER JOIN [academic].[Departments] AS D
+ON D.Id = C.DepartmentId 
+GROUP BY D.Id
 
-
-
-
-
--- Task 0
-
-
-
-
-
--- Task 0
-
-
-
-
-
--- Task 0
-
-
-
-
-
-
+-- Task 19
+SELECT
+	D.[Name] AS [Department],
+	COUNT(N.[AVGPERCOURSE]) AS [Graded Courses],
+	AVG(N.[AVGPERCOURSE]) AS [Department Average]
+FROM [academic].[Departments] AS D
+INNER JOIN 
+(
+SELECT
+	C2.Id AS [CID],
+	C2.DepartmentId AS [DID],
+	AVG(E2.FinalScore) AS [AVGPERCOURSE]
+	FROM [academic].[Courses] AS C2
+	INNER JOIN [delivery].[Sections] AS S2
+	ON C2.Id = S2.CourseId
+	INNER JOIN [delivery].[Enrollments] AS E2
+	ON S2.Id = E2.SectionId
+	GROUP BY C2.Id, C2.DepartmentId) AS N
+ON D.Id = N.[DID] 
+GROUP BY D.[Name]
+ORDER BY [Department Average] DESC, [Department] ASC
