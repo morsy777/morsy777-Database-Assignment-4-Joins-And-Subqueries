@@ -464,7 +464,7 @@ SELECT
 FROM [academic].[Departments] AS D
 INNER JOIN 
 (
-SELECT
+	SELECT
 	C2.Id AS [CID],
 	C2.DepartmentId AS [DID],
 	AVG(E2.FinalScore) AS [AVGPERCOURSE]
@@ -477,3 +477,35 @@ SELECT
 ON D.Id = N.[DID] 
 GROUP BY D.[Name]
 ORDER BY [Department Average] DESC, [Department] ASC
+
+
+
+-- Developer A
+SET STATISTICS IO ON
+SET STATISTICS TIME ON
+SELECT DISTINCT
+    s.Id,
+    s.StudentNumber
+FROM [identity].[StudentProfiles] AS s
+INNER JOIN delivery.Enrollments AS e
+ON e.StudentId = s.Id
+ORDER BY s.StudentNumber, s.Id;
+SET STATISTICS IO OFF
+SET STATISTICS TIME OFF
+
+SET STATISTICS IO ON
+SET STATISTICS TIME ON
+SELECT
+    s.Id,
+    s.StudentNumber
+FROM [identity].[StudentProfiles] AS s
+WHERE EXISTS
+(
+SELECT 1
+FROM delivery.Enrollments AS e
+WHERE e.StudentId = s.Id
+)
+ORDER BY s.StudentNumber, s.Id;
+SET STATISTICS IO OFF
+SET STATISTICS TIME OFF
+
